@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>电击小子 · 像素大作战</title>
+<meta name="description" content="电击小子 · 像素大作战：一款零依赖的 Canvas 电击射击生存小游戏，支持键盘与手机触屏。">
+<meta name="theme-color" content="#0b0e1f">
+<link rel="icon" href="src/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="game" width="960" height="540" role="img" aria-label="电击小子游戏画面"></canvas>
+
+    <div id="sysbar">
+      <button class="sysbtn" id="btnPause" title="暂停 / 继续 (P)" aria-label="暂停或继续">⏸</button>
+      <button class="sysbtn" id="btnMute" title="音效开关 (M)" aria-label="切换音效">🔊</button>
+    </div>
+
+    <div id="touch">
+      <div id="dpad">
+        <div class="tbtn" id="tUp" aria-label="上">▲</div>
+        <div class="tbtn" id="tDown" aria-label="下">▼</div>
+        <div class="tbtn" id="tLeft" aria-label="左">◀</div>
+        <div class="tbtn" id="tRight" aria-label="右">▶</div>
+      </div>
+      <div class="tbtn" id="tDash">冲刺</div>
+      <div class="tbtn" id="tFire">放电</div>
+    </div>
+
+    <!-- 开始界面 -->
+    <div class="overlay" id="ovStart">
+      <div class="title">电击小子</div>
+      <div class="subtitle">⚡ 像素大作战 · 守护电能城 ⚡</div>
+      <div class="help">
+        <b>WASD / 方向键</b> 移动　<b>空格 / J</b> 放电（可长按连发）<br>
+        <b>Shift / K</b> 闪电冲刺（短暂无敌，冷却 2.5 秒）　<b>P</b> 暂停　<b>M</b> 静音<br>
+        吃掉 <b style="color:var(--yellow)">电能电池</b> 回复能量，击败一波波小怪，<br>
+        每 5 波出现 <b style="color:var(--pink)">机械 Boss</b>！别让怪物碰到你～
+      </div>
+      <button class="btn" id="btnStart">开始游戏</button>
+      <div class="statline" id="startBest" style="font-size:14px;color:var(--cyan)"></div>
+      <div class="hint">手机端会自动显示虚拟按键 · 建议使用 Chrome / Edge 打开</div>
+    </div>
+
+    <!-- 暂停界面 -->
+    <div class="overlay hidden" id="ovPause">
+      <div class="title" style="font-size:clamp(24px,5vw,44px)">暂停中</div>
+      <button class="btn" id="btnResume">继续</button>
+      <button class="btn pink" id="btnRestart1">重新开始</button>
+    </div>
+
+    <!-- 结束界面 -->
+    <div class="overlay hidden" id="ovOver">
+      <div class="title" style="color:var(--red);text-shadow:0 0 8px #ff5470,3px 3px 0 #5a0d1c,0 0 26px rgba(255,84,112,.5)">电量耗尽！</div>
+      <div class="statline">本局得分 <span class="big" id="finalScore">0</span></div>
+      <div class="statline">抵达第 <span class="big" id="finalWave">1</span> 波 · 击败 <span class="big" id="finalKills">0</span> 只怪物</div>
+      <div class="statline" style="color:var(--cyan)">历史最高分 <span id="bestScore">0</span></div>
+      <button class="btn" id="btnRestart2">再来一局</button>
+      <button class="btn pink" id="btnHome">返回标题</button>
+    </div>
+  </div>
+</div>
+
+<script src="src/game.js"></script>
+</body>
+</html>
