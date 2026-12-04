@@ -35,6 +35,7 @@ const randi = (a,b)=>Math.floor(rand(a,b+1));
 const clamp = (v,a,b)=>v<a?a:v>b?b:v;
 const dist2 = (ax,ay,bx,by)=>{const dx=ax-bx,dy=ay-by;return dx*dx+dy*dy;};
 const TAU = Math.PI*2;
+function buzz(ms){ if(navigator.vibrate){ try{ navigator.vibrate(ms); }catch(e){} } }
 
 /* ---------------- 音效（WebAudio 芯片音） ---------------- */
 const MUTE_KEY="dianji_kid_muted";
@@ -101,13 +102,85 @@ function bindHold(id,prop){
   el.addEventListener("touchcancel",off,{passive:false});
   el.addEventListener("mousedown",on); el.addEventListener("mouseup",off); el.addEventListener("mouseleave",off);
 }
-bindHold("tUp","up");bindHold("tDown","down");bindHold("tLeft","left");bindHold("tRight","right");
 bindHold("tFire","fire");
+
+/* 虚拟摇杆：按住拖动即可转向（比四键更细腻） */
+const dpadEl=document.getElementById("dpad");
+const stickEl=document.getElementById("stick");
+const dirEls={up:document.getElementById("tUp"),down:document.getElementById("tDown"),
+  left:document.getElementById("tLeft"),right:document.getElementById("tRight")};
+let padId=null,padMax=60;
+function padVector(e){
+  const r=dpadEl.getBoundingClientRect();
+  padMax=r.width/2;
+  let vx=(e.clientX-(r.left+r.width/2))/padMax, vy=(e.clientY-(r.top+r.height/2))/padMax;
+  const len=Math.hypot(vx,vy)||1;
+  if(len>1){vx/=len;vy/=len;}
+  return {vx,vy,len:Math.min(len,1)};
+}
+function padMove(e){
+  const {vx,vy,len}=padVector(e);
+  const travel=padMax*0.52;
+  stickEl.style.transform="translate("+(vx*len*travel).toFixed(1)+"px,"+(vy*len*travel).toFixed(1)+"px)";
+  for(const k in dirEls)dirEls[k].classList.remove("active");
+  if(len>0.2){
+    if(Math.abs(vx)>0.35)(vx>0?dirEls.right:dirEls.left).classList.add("active");
+    if(Math.abs(vy)>0.35)(vy>0?dirEls.down:dirEls.up).classList.add("active");
+    if(G&&G.state==="play"&&G.player.alive){
+      G.player.face=Math.atan2(vy,vx);
+      G.player.autoMove=true;
+    }
+  }
+}
+function padEnd(){padId=null;stickEl.style.transform="";for(const k in dirEls)dirEls[k].classList.remove("active");}
+dpadEl.addEventListener("pointerdown",e=>{
+  e.preventDefault();Sound.unlock();padId=e.pointerId;
+  try{dpadEl.setPointerCapture(e.pointerId);}catch(_){}
+  padMove(e);
+},{passive:false});
+dpadEl.addEventListener("pointermove",e=>{if(padId===e.pointerId)padMove(e);},{passive:false});
+dpadEl.addEventListener("pointerup",e=>{if(padId===e.pointerId)padEnd();});
+dpadEl.addEventListener("pointercancel",padEnd);
+window.addEventListener("contextmenu",e=>{if(e.target===canvas||dpadEl.contains(e.target))e.preventDefault();});
+document.addEventListener("dblclick",e=>e.preventDefault());
 document.getElementById("tDash").addEventListener("touchstart",e=>{e.preventDefault();usingTouch=true;tryDash();},{passive:false});
 document.getElementById("tDash").addEventListener("mousedown",e=>{e.preventDefault();tryDash();});
 if("ontouchstart" in window || navigator.maxTouchPoints>0){
   document.getElementById("touch").classList.add("on");
 }
+
+/* ---------------- 指针转向（鼠标 / 触屏） ---------------- */
+let steerId=null;
+function canvasPoint(e){
+  const r=canvas.getBoundingClientRect();
+  return {x:(e.clientX-r.left)/r.width*CFG.W,y:(e.clientY-r.top)/r.height*CFG.H};
+}
+function steerTo(x,y){
+  if(!G||G.state!=="play"||!G.player.alive)return;
+  const p=G.player, dx=x-p.x, dy=y-p.y;
+  // 点在小子身上（或极近）时保持当前朝向，直接起跑
+  if(Math.hypot(dx,dy)>8) p.face=Math.atan2(dy,dx);
+  p.autoMove=true;
+  G.tapFx={x,y,life:0.5,maxLife:0.5};
+}
+canvas.addEventListener("pointerdown",e=>{
+  if(!G||G.state!=="play")return;
+  e.preventDefault();Sound.unlock();
+  steerId=e.pointerId;
+  try{canvas.setPointerCapture(e.pointerId);}catch(_){}
+  const pt=canvasPoint(e);steerTo(pt.x,pt.y);
+},{passive:false});
+canvas.addEventListener("pointermove",e=>{
+  if(steerId!==e.pointerId)return;
+  const pt=canvasPoint(e);steerTo(pt.x,pt.y);
+},{passive:false});
+function endSteer(e){
+  if(steerId!==e.pointerId)return;
+  steerId=null;
+  try{canvas.releasePointerCapture(e.pointerId);}catch(_){}
+}
+canvas.addEventListener("pointerup",endSteer);
+canvas.addEventListener("pointercancel",endSteer);
 
 /* ---------------- 游戏状态 ---------------- */
 let G=null;
@@ -121,14 +194,15 @@ function newGame(){
     waveActive:false, spawnQueue:0, spawnTimer:0, waveBreak:1.2,
     player:makePlayer(),
     enemies:[], bolts:[], ebolts:[], pickups:[], particles:[], floats:[],
-    shake:0, flash:0, boss:null,
+    shake:0, flash:0, boss:null, tapFx:null,
     best:Number(localStorage.getItem("dianji_kid_best")||0),
   };
   startNextWave();
+  if(G.wave===1) addFloat(CFG.W/2,CFG.H/2+88,"已自动奔跑 · 点击战场或方向键转向","#5ef2ff",14);
 }
 function makePlayer(){
   return {x:CFG.W/2,y:CFG.H/2,r:CFG.player.radius,hp:CFG.player.maxHp,energy:CFG.player.maxEnergy,
-    face:0,fireCd:0,dashCd:0,dashT:0,dashDx:0,dashDy:0,invuln:0,walk:0,alive:true};
+    face:0,fireCd:0,dashCd:0,dashT:0,dashDx:0,dashDy:0,invuln:0,walk:0,alive:true,autoMove:true};
 }
 
 /* ---------------- 波次 ---------------- */
@@ -173,13 +247,13 @@ function tryDash(){
   if(!G||G.state!=="play")return;
   const p=G.player;
   if(p.dashCd>0||p.dashT>0||!p.alive)return;
-  let dx=(keys.KeyD||keys.ArrowRight||touch.right?1:0)-(keys.KeyA||keys.ArrowLeft||touch.left?1:0);
-  let dy=(keys.KeyS||keys.ArrowDown||touch.down?1:0)-(keys.KeyW||keys.ArrowUp||touch.up?1:0);
+  let dx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+  let dy=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);
   if(dx===0&&dy===0){dx=Math.cos(p.face);dy=Math.sin(p.face);}
   const l=Math.hypot(dx,dy)||1; dx/=l;dy/=l;
   p.dashDx=dx;p.dashDy=dy;p.dashT=CFG.player.dashTime;p.dashCd=CFG.player.dashCd;
   p.invuln=Math.max(p.invuln,CFG.player.dashInvuln);
-  Sound.dash();
+  Sound.dash();buzz(12);
   for(let i=0;i<10;i++) G.particles.push(mkParticle(p.x,p.y,"#5ef2ff",rand(60,180),rand(.2,.45),3));
 }
 function fireBolt(){
@@ -211,23 +285,26 @@ function update(dt){
   if(G.shake>0)G.shake=Math.max(0,G.shake-dt*22);
   if(G.flash>0)G.flash=Math.max(0,G.flash-dt*3);
 
-  /* 玩家移动 */
+  /* 玩家移动：方向键只改朝向，小子自动前进 */
   if(p.alive){
     p.fireCd-=dt;p.dashCd-=dt;p.invuln-=dt;
-    let dx=(keys.KeyD||keys.ArrowRight||touch.right?1:0)-(keys.KeyA||keys.ArrowLeft||touch.left?1:0);
-    let dy=(keys.KeyS||keys.ArrowDown||touch.down?1:0)-(keys.KeyW||keys.ArrowUp||touch.up?1:0);
-    if(dx||dy){const l=Math.hypot(dx,dy);dx/=l;dy/=l;p.face=Math.atan2(dy,dx);p.walk+=dt*10;}
+    let dx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+    let dy=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);
+    if(dx||dy){const l=Math.hypot(dx,dy);dx/=l;dy/=l;p.face=Math.atan2(dy,dx);p.autoMove=true;}
+    if(p.autoMove)p.walk+=dt*10;
     if(p.dashT>0){
       p.dashT-=dt;
       p.x+=p.dashDx*CFG.player.dashSpeed*dt; p.y+=p.dashDy*CFG.player.dashSpeed*dt;
       if(Math.random()<.8)G.particles.push(mkParticle(p.x,p.y,"#5ef2ff",rand(10,50),.25,3));
-    }else{
-      p.x+=dx*CFG.player.speed*dt; p.y+=dy*CFG.player.speed*dt;
+    }else if(p.autoMove){
+      p.x+=Math.cos(p.face)*CFG.player.speed*dt;
+      p.y+=Math.sin(p.face)*CFG.player.speed*dt;
     }
     p.x=clamp(p.x,p.r,CFG.W-p.r);p.y=clamp(p.y,p.r,CFG.H-p.r);
     p.energy=Math.min(CFG.player.maxEnergy,p.energy+CFG.player.energyRegen*dt);
     if(keys.Space||keys.KeyJ||touch.fire)fireBolt();
   }
+  if(G.tapFx){G.tapFx.life-=dt;if(G.tapFx.life<=0)G.tapFx=null;}
 
   /* 波次生成 */
   if(G.waveActive){
@@ -378,7 +455,7 @@ function makePickup(x,y,kind){return {x,y,kind,t:rand(0,TAU),life:12};}
 function hurtPlayer(dmg){
   const p=G.player;
   p.hp-=dmg;p.invuln=CFG.player.invulnTime;G.shake=Math.max(G.shake,9);G.flash=.5;
-  Sound.hurt();burst(p.x,p.y,"#ff5470",16,220);
+  Sound.hurt();buzz(25);burst(p.x,p.y,"#ff5470",16,220);
   addFloat(p.x,p.y-22,"-"+dmg,"#ff5470",18);
   if(p.hp<=0){p.hp=0;p.alive=false;burst(p.x,p.y,"#5ef2ff",34,300);}
 }
@@ -390,6 +467,12 @@ function draw(){
   // 背景
   ctx.fillStyle="#0b0e1f";ctx.fillRect(-20,-20,CFG.W+40,CFG.H+40);
   drawGrid();
+  // 点击/转向反馈
+  if(G.tapFx){
+    const a=clamp(G.tapFx.life/G.tapFx.maxLife,0,1);
+    ctx.strokeStyle="rgba(94,242,255,"+(a*.75)+")";ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(G.tapFx.x,G.tapFx.y,6+(1-a)*22,0,TAU);ctx.stroke();
+  }
   // 拾取物
   for(const k of G.pickups)drawPickup(k);
   // 敌人
@@ -435,6 +518,19 @@ function drawPlayer(p){
   const blink=p.invuln>0&&Math.floor(G.time*18)%2===0;
   ctx.save();ctx.translate(p.x,p.y);
   if(blink)ctx.globalAlpha=.45;
+  // 自动奔跑指示：朝向前方的双箭头
+  if(p.autoMove){
+    ctx.save();ctx.rotate(p.face);
+    ctx.strokeStyle="rgba(94,242,255,.6)";ctx.lineWidth=2;ctx.lineCap="round";
+    for(let i=0;i<2;i++){const d=p.r+7+i*6;
+      ctx.beginPath();ctx.moveTo(d,-5);ctx.lineTo(d+5,0);ctx.lineTo(d,5);ctx.stroke();}
+    ctx.restore();
+  }else{
+    ctx.strokeStyle="rgba(255,225,77,"+(.35+.3*Math.sin(G.time*4)).toFixed(2)+")";ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(0,0,p.r+5,0,TAU);ctx.stroke();
+    ctx.font="900 12px 'Courier New',monospace";ctx.textAlign="center";
+    ctx.fillStyle="rgba(255,225,77,.92)";ctx.fillText("点击 / 方向键 开跑",0,-p.r-16);
+  }
   // 冲刺残影圈
   if(p.dashT>0){ctx.strokeStyle="rgba(94,242,255,.6)";ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,p.r+6,0,TAU);ctx.stroke();}
   // 影子
@@ -667,7 +763,39 @@ document.getElementById("btnMute").addEventListener("click",()=>{Sound.toggleMut
 document.addEventListener("pointerdown",()=>Sound.unlock(),{once:true});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&G&&G.state==="play")togglePause();});
 
+/* ---------------- 移动端：横屏提示 / 全屏 ---------------- */
+const rotateEl=document.getElementById("rotate");
+let rotateSkipped=false,pausedByRotate=false;
+function checkOrientation(){
+  const portrait=window.innerHeight>window.innerWidth;
+  const coarse=matchMedia("(pointer:coarse)").matches;
+  const need=portrait&&coarse&&!rotateSkipped;
+  rotateEl.classList.toggle("hidden",!need);
+  if(need&&G&&G.state==="play"&&!pausedByRotate){pausedByRotate=true;togglePause();}
+  else if(!need&&pausedByRotate){pausedByRotate=false;if(G&&G.state==="pause")togglePause();}
+}
+document.getElementById("btnRotateSkip").addEventListener("click",()=>{
+  rotateSkipped=true;rotateEl.classList.add("hidden");
+  if(pausedByRotate){pausedByRotate=false;if(G&&G.state==="pause")togglePause();}
+});
+window.addEventListener("resize",checkOrientation);
+window.addEventListener("orientationchange",checkOrientation);
+
+const fsBtn=document.getElementById("btnFullscreen");
+if(!document.documentElement.requestFullscreen)fsBtn.classList.add("hidden");
+fsBtn.addEventListener("click",async()=>{
+  try{
+    if(!document.fullscreenElement)await document.documentElement.requestFullscreen();
+    else await document.exitFullscreen();
+  }catch(e){}
+});
+document.addEventListener("fullscreenchange",()=>{
+  fsBtn.textContent=document.fullscreenElement?"🗗":"⛶";
+  fsBtn.title=document.fullscreenElement?"退出全屏":"全屏";
+});
+
 // 首次进入先画一帧背景（state=start 时不推进游戏逻辑）
 G=makeIdleState();
 updateBestLabel();
 updateMuteBtn();
+checkOrientation();

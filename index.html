@@ -2,10 +2,13 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>电击小子 · 像素大作战</title>
 <meta name="description" content="电击小子 · 像素大作战：一款零依赖的 Canvas 电击射击生存小游戏，支持键盘与手机触屏。">
 <meta name="theme-color" content="#0b0e1f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="icon" href="src/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="src/style.css">
 </head>
@@ -17,14 +20,16 @@
     <div id="sysbar">
       <button class="sysbtn" id="btnPause" title="暂停 / 继续 (P)" aria-label="暂停或继续">⏸</button>
       <button class="sysbtn" id="btnMute" title="音效开关 (M)" aria-label="切换音效">🔊</button>
+      <button class="sysbtn" id="btnFullscreen" title="全屏" aria-label="切换全屏">⛶</button>
     </div>
 
     <div id="touch">
-      <div id="dpad">
+      <div id="dpad" role="group" aria-label="方向摇杆">
         <div class="tbtn" id="tUp" aria-label="上">▲</div>
         <div class="tbtn" id="tDown" aria-label="下">▼</div>
         <div class="tbtn" id="tLeft" aria-label="左">◀</div>
         <div class="tbtn" id="tRight" aria-label="右">▶</div>
+        <div id="stick"></div>
       </div>
       <div class="tbtn" id="tDash">冲刺</div>
       <div class="tbtn" id="tFire">放电</div>
@@ -35,14 +40,14 @@
       <div class="title">电击小子</div>
       <div class="subtitle">⚡ 像素大作战 · 守护电能城 ⚡</div>
       <div class="help">
-        <b>WASD / 方向键</b> 移动　<b>空格 / J</b> 放电（可长按连发）<br>
-        <b>Shift / K</b> 闪电冲刺（短暂无敌，冷却 2.5 秒）　<b>P</b> 暂停　<b>M</b> 静音<br>
-        吃掉 <b style="color:var(--yellow)">电能电池</b> 回复能量，击败一波波小怪，<br>
-        每 5 波出现 <b style="color:var(--pink)">机械 Boss</b>！别让怪物碰到你～
+        <b>电击小子会自动移动！</b>　<b>WASD / 方向键</b> 只控制方向<br>
+        <b>空格 / J</b> 放电（可长按连发）　<b>Shift / K</b> 闪电冲刺（短暂无敌）<br>
+        <b>点击 / 轻触战场</b> 立即转向该点，小子会持续朝该方向奔跑<br>
+        <b>P</b> 暂停　<b>M</b> 静音　吃 <b style="color:var(--yellow)">电池</b> 回电能，每 5 波出现 <b style="color:var(--pink)">Boss</b>
       </div>
       <button class="btn" id="btnStart">开始游戏</button>
       <div class="statline" id="startBest" style="font-size:14px;color:var(--cyan)"></div>
-      <div class="hint">手机端会自动显示虚拟按键 · 建议使用 Chrome / Edge 打开</div>
+      <div class="hint">手机自动显示虚拟按键 · 支持横竖屏 · 建议 Chrome / Edge / Safari</div>
     </div>
 
     <!-- 暂停界面 -->
@@ -62,6 +67,14 @@
       <button class="btn pink" id="btnHome">返回标题</button>
     </div>
   </div>
+</div>
+
+<!-- 竖屏提示（触屏设备） -->
+<div id="rotate" class="hidden" role="dialog" aria-modal="true" aria-label="请横屏游玩">
+  <div class="rot-ico" aria-hidden="true">📱</div>
+  <div class="rot-t">请旋转手机横屏游玩</div>
+  <div class="rot-s">横屏才有完整视野和更大的操作区域</div>
+  <button class="btn" id="btnRotateSkip">仍然竖屏游玩</button>
 </div>
 
 <script src="src/game.js"></script>
