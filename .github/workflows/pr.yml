@@ -1,0 +1,10 @@
+name: PR
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  pr-gate:
+    # 薄入口：只负责调用可复用工作流，检查逻辑在 pr-gate.yml 里。
+    uses: ./.github/workflows/pr-gate.yml
